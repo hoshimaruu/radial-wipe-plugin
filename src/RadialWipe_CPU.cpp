@@ -8,6 +8,7 @@
 /************************************************************************************/
 
 #include "RadialWipe.h"
+#include <windows.h>
 
 typedef struct RadialInfo {
     PF_FpLong startAngle;
@@ -51,34 +52,35 @@ GlobalSetup(
         PLUGIN_STAGE_VERSION,
         PLUGIN_BUILD_VERSION);
 
-    out_data->out_flags |= PF_OutFlag_PIX_INDEPENDENT |
-        PF_OutFlag_USE_OUTPUT_EXTENT;
+    out_data->out_flags |= PF_OutFlag_PIX_INDEPENDENT;
 
-    out_data->out_flags2 = PF_OutFlag2_SUPPORTS_SMART_RENDER |
-        PF_OutFlag2_FLOAT_COLOR_AWARE |
-        PF_OutFlag2_DOESNT_NEED_EMPTY_PIXELS;
+    out_data->out_flags2 = PF_OutFlag2_FLOAT_COLOR_AWARE;
+
+    //out_data->out_flags2 = PF_OutFlag2_SUPPORTS_SMART_RENDER |
+    //    PF_OutFlag2_FLOAT_COLOR_AWARE |
+    //    PF_OutFlag2_DOESNT_NEED_EMPTY_PIXELS;
 
     if (in_data->appl_id == 'PrMr') {
-        auto pixelFormatSuite =
-            AEFX_SuiteScoper<PF_PixelFormatSuite1>(
-                in_data,
-                kPFPixelFormatSuite,
-                kPFPixelFormatSuiteVersion1,
-                out_data);
+        //auto pixelFormatSuite =
+        //    AEFX_SuiteScoper<PF_PixelFormatSuite1>(
+        //        in_data,
+        //        kPFPixelFormatSuite,
+        //        kPFPixelFormatSuiteVersion1,
+        //        out_data);
 
-        (*pixelFormatSuite->ClearSupportedPixelFormats)(in_data->effect_ref);
-        (*pixelFormatSuite->AddSupportedPixelFormat)(
-            in_data->effect_ref,
-            PrPixelFormat_VUYA_4444_32f);
-        (*pixelFormatSuite->AddSupportedPixelFormat)(
-            in_data->effect_ref,
-            PrPixelFormat_BGRA_4444_32f);
-        (*pixelFormatSuite->AddSupportedPixelFormat)(
-            in_data->effect_ref,
-            PrPixelFormat_VUYA_4444_8u);
-        (*pixelFormatSuite->AddSupportedPixelFormat)(
-            in_data->effect_ref,
-            PrPixelFormat_BGRA_4444_8u);
+        //(*pixelFormatSuite->ClearSupportedPixelFormats)(in_data->effect_ref);
+        ////(*pixelFormatSuite->AddSupportedPixelFormat)(
+        ////    in_data->effect_ref,
+        ////    PrPixelFormat_VUYA_4444_32f);
+        //(*pixelFormatSuite->AddSupportedPixelFormat)(
+        //    in_data->effect_ref,
+        //    PrPixelFormat_BGRA_4444_32f);
+        ////(*pixelFormatSuite->AddSupportedPixelFormat)(
+        ////    in_data->effect_ref,
+        ////    PrPixelFormat_VUYA_4444_8u);
+        //(*pixelFormatSuite->AddSupportedPixelFormat)(
+        //    in_data->effect_ref,
+        //    PrPixelFormat_BGRA_4444_8u);
     }
 
     return PF_Err_NONE;
@@ -225,6 +227,9 @@ DrawRadial8(
     }
 
     return err;
+
+    //*outP = *inP;
+    //return PF_Err_NONE;
 }
 
 static PF_Err
@@ -241,7 +246,7 @@ Render(
     AEFX_CLR_STRUCT(riP);
     A_long              linesL = 0;
 
-    linesL = output->extent_hint.bottom - output->extent_hint.top;
+    linesL = output->height;
 
     if (params[VIG_AMOUNT]->u.fs_d.value >= 100.0)
     {
@@ -254,54 +259,83 @@ Render(
         riP.y_t = static_cast<A_long>(round(FIX_2_FLOAT(params[VIG_CENTER]->u.td.y_value)));
         riP.clockwise = (params[VIG_ROUNDNESS]->u.pd.value == 1);
 
-        if (in_data->appl_id == 'PrMr') {
-            AEFX_SuiteScoper<PF_PixelFormatSuite1> pixelFormatSuite(
+        switch (PF_WORLD_IS_DEEP(output)) {
+        case TRUE:
+            ERR(suites.Iterate16Suite1()->iterate(
                 in_data,
-                kPFPixelFormatSuite,
-                kPFPixelFormatSuiteVersion1,
-                out_data);
+                0,
+                linesL,
+                &params[VIG_INPUT]->u.ld,
+                NULL,
+                (void*)&riP,
+                DrawRadial16,
+                output));
+            break;
 
-            PrPixelFormat destinationPixelFormat = PrPixelFormat_BGRA_4444_8u;
-            pixelFormatSuite->GetPixelFormat(output, &destinationPixelFormat);
-
-            AEFX_SuiteScoper<PF_Iterate8Suite1> iterate8Suite(
+        case FALSE:
+        default:
+            ERR(suites.Iterate8Suite1()->iterate(
                 in_data,
-                kPFIterate8Suite,
-                kPFIterate8SuiteVersion1,
-                out_data);
-
-            switch (destinationPixelFormat)
-            {
-            case PrPixelFormat_BGRA_4444_8u:
-            case PrPixelFormat_VUYA_4444_8u:
-                iterate8Suite->iterate(
-                    in_data,
-                    0,
-                    linesL,
-                    &params[VIG_INPUT]->u.ld,
-                    NULL,
-                    (void*)&riP,
-                    DrawRadial8,
-                    output);
-                break;
-
-            case PrPixelFormat_BGRA_4444_32f:
-            case PrPixelFormat_VUYA_4444_32f:
-                ERR(suites.IterateFloatSuite1()->iterate(
-                    in_data,
-                    0,
-                    linesL,
-                    &params[VIG_INPUT]->u.ld,
-                    NULL,
-                    (void*)&riP,
-                    DrawRadial32,
-                    output));
-                break;
-
-            default:
-                return PF_Err_UNRECOGNIZED_PARAM_TYPE;
-            }
+                0,
+                linesL,
+                &params[VIG_INPUT]->u.ld,
+                NULL,
+                (void*)&riP,
+                DrawRadial8,
+                output));
+            break;
         }
+        //if (in_data->appl_id == 'PrMr') {
+        //    AEFX_SuiteScoper<PF_PixelFormatSuite1> pixelFormatSuite(
+        //        in_data,
+        //        kPFPixelFormatSuite,
+        //        kPFPixelFormatSuiteVersion1,
+        //        out_data);
+
+        //    PrPixelFormat destinationPixelFormat = PrPixelFormat_BGRA_4444_8u;
+        //    pixelFormatSuite->GetPixelFormat(output, &destinationPixelFormat);
+
+        //    AEFX_SuiteScoper<PF_Iterate8Suite1> iterate8Suite(
+        //        in_data,
+        //        kPFIterate8Suite,
+        //        kPFIterate8SuiteVersion1,
+        //        out_data);
+
+        //    switch (destinationPixelFormat)
+        //    {
+        //    case PrPixelFormat_BGRA_4444_8u:
+        //    //case PrPixelFormat_VUYA_4444_8u:
+        //        OutputDebugStringA("Before iterate8\n");
+        //        ERR(iterate8Suite->iterate(
+        //            in_data,
+        //            0,
+        //            linesL,
+        //            &params[VIG_INPUT]->u.ld,
+        //            NULL,
+        //            (void*)&riP,
+        //            DrawRadial8,
+        //            output));
+        //        OutputDebugStringA("After iterate8\n");
+        //        break;
+
+        //    case PrPixelFormat_BGRA_4444_32f:
+        //    //case PrPixelFormat_VUYA_4444_32f:
+        //        ERR(suites.IterateFloatSuite1()->iterate(
+        //            in_data,
+        //            0,
+        //            linesL,
+        //            &params[VIG_INPUT]->u.ld,
+        //            NULL,
+        //            (void*)&riP,
+        //            DrawRadial32,
+        //            output));
+        //        break;
+
+        //    default:
+        //        ERR(PF_COPY(&params[VIG_INPUT]->u.ld, output, NULL, NULL));
+        //        break;
+        //    }
+        // }
     }
     return err;
 }
@@ -316,8 +350,8 @@ PreRender(
     PF_RenderRequest req = extra->input->output_request;
     PF_CheckoutResult in_result;
 
-    req.channel_mask = PF_ChannelMask_RED | PF_ChannelMask_GREEN | PF_ChannelMask_BLUE;
-    req.preserve_rgb_of_zero_alpha = FALSE;
+    req.channel_mask = PF_ChannelMask_ALPHA | PF_ChannelMask_RED | PF_ChannelMask_GREEN | PF_ChannelMask_BLUE;
+    req.preserve_rgb_of_zero_alpha = TRUE;
 
     ERR(extra->cb->checkout_layer(
         in_data->effect_ref,
@@ -430,7 +464,12 @@ SmartRenderProper(
                 break;
 
             default:
-                err = PF_Err_BAD_CALLBACK_PARAM;
+                areaR.left = 0;
+                areaR.top = 0;
+                areaR.right = output->width;
+                areaR.bottom = output->height;
+
+                ERR(PF_COPY(input, output, &areaR, NULL));
                 break;
             }
         }
@@ -518,13 +557,13 @@ EntryPointFunc(
             err = Render(in_data, out_data, params, output);
             break;
 
-        case PF_Cmd_SMART_PRE_RENDER:
-            err = PreRender(in_data, out_data, (PF_PreRenderExtra*)extra);
-            break;
+        //case PF_Cmd_SMART_PRE_RENDER:
+        //    err = PreRender(in_data, out_data, (PF_PreRenderExtra*)extra);
+        //    break;
 
-        case PF_Cmd_SMART_RENDER:
-            err = SmartRender(in_data, out_data, (PF_SmartRenderExtra*)extra);
-            break;
+        //case PF_Cmd_SMART_RENDER:
+        //    err = SmartRender(in_data, out_data, (PF_SmartRenderExtra*)extra);
+        //    break;
         }
     }
     catch (PF_Err& thrown_err) {
